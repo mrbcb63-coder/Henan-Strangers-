@@ -1,0 +1,65 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Henan Strangers</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700&display=swap');
+:root{--bg:#f1edff;--fg:#1d1640;--card:#fff;--soft:#ebe6ff;--me:#5b3df5;--line:#d8d0fa;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#120e29;--fg:#efecff;--card:#1d1840;--soft:#2b2458;--me:#6d52ff;--line:#3a3172}}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--fg);font:16px 'Baloo 2',system-ui,sans-serif;display:flex;flex-direction:column;gap:10px;max-width:640px;margin:auto;height:100dvh;padding:12px}
+header{display:flex;align-items:center;justify-content:space-between;background:var(--me);color:#fff;padding:12px 18px;border-radius:24px 24px 24px 6px}
+h1{margin:0;font-size:1.5rem}
+#online{background:#ffffff2e;padding:4px 12px;border-radius:99px;font-size:.9rem}
+#online::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#5dffa8;margin-right:6px}
+#log{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:14px;background:var(--card);border:1px solid var(--line);border-radius:20px}
+p{margin:0;max-width:82%;align-self:flex-start;padding:8px 14px;background:var(--soft);border-radius:18px 18px 18px 4px;overflow-wrap:anywhere;white-space:pre-wrap}
+.me{align-self:flex-end;background:var(--me);color:#fff;border-radius:18px 18px 4px 18px}
+.info{align-self:center;background:none;text-align:center;opacity:.7}
+.row,form{display:flex;gap:8px}
+button,input{font:inherit;padding:10px 18px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+button{font-weight:700;cursor:pointer}
+#start{flex:1}input{flex:1;min-width:0}
+button.main{background:var(--me);border-color:var(--me);color:#fff}
+button:disabled,input:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #ffb020;outline-offset:2px}
+</style></head><body>
+<header><h1>Henan Strangers</h1><small id="online">Connecting…</small></header>
+<div id="log" aria-live="polite"><p class="info">18+ only. Never share your phone number, address, password or photos.</p></div>
+<div class="row"><button id="start" class="main" disabled>Start chatting</button><button id="stop" disabled>Stop</button><button id="block" disabled>Block</button></div>
+<form id="form"><input id="text" maxlength="500" placeholder="Type a message" autocomplete="off" disabled><button id="send" class="main" disabled>Send</button></form>
+<script>
+const $ = id => document.getElementById(id);
+let ws;
+function add(text, cls = '') {
+  const p = document.createElement('p'); p.textContent = text; p.className = cls;
+  $('log').append(p); $('log').scrollTop = 1e9;
+}
+function state(s) {
+  $('start').disabled = s === 'off' || s === 'waiting';
+  $('start').textContent = s === 'chat' ? 'Next' : 'Start chatting';
+  $('stop').disabled = !(s === 'chat' || s === 'waiting');
+  $('block').disabled = $('text').disabled = $('send').disabled = s !== 'chat';
+}
+const emit = d => ws.readyState === 1 && ws.send(JSON.stringify(d));
+function connect() {
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+  ws.onopen = () => state('idle');
+  ws.onclose = () => { state('off'); $('online').textContent = 'Reconnecting…'; setTimeout(connect, 2000); };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.type === 'online') $('online').textContent = m.count + ' online';
+    if (m.type === 'waiting') { $('log').replaceChildren(); add('Looking for a stranger…', 'info'); state('waiting'); }
+    if (m.type === 'matched') { $('log').replaceChildren(); add('Connected. Say hi!', 'info'); state('chat'); $('text').focus(); }
+    if (m.type === 'left') { add('Stranger left the chat.', 'info'); state('idle'); }
+    if (m.type === 'stopped') { add('Chat stopped.', 'info'); state('idle'); }
+    if (m.type === 'slow') add('Too fast. Wait a few seconds and send again.', 'info');
+    if (m.type === 'msg') add(m.text);
+    if (m.type === 'sent') { add(m.text, 'me'); if ($('text').value.trim() === m.text) $('text').value = ''; }
+  };
+}
+$('start').onclick = () => emit({ type: 'find' });
+$('stop').onclick = () => emit({ type: 'stop' });
+$('block').onclick = () => emit({ type: 'block' });
+$('form').onsubmit = e => { e.preventDefault(); emit({ type: 'msg', text: $('text').value }); };
+connect();
+</script></body></html>
